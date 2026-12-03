@@ -27,8 +27,8 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
 
   const fetchListings = async () => {
     try {
+      // Без фильтра по user
       const result = await pb.collection('listings').getList<Listing>(1, 200, {
-        filter: `user = "${pb.authStore.model?.id}"`,
         sort: '-updated',
       });
       setAllListings(result.items);
@@ -40,7 +40,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     }
   };
 
-  // Формирует текст объявления для вставки на Авито
   const getListingText = (listing: Listing): string => {
     const lines = [
       listing.title,
@@ -51,12 +50,11 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     ];
     if (listing.category) lines.push(`Категория: ${listing.category}`);
     if (listing.condition) lines.push(`Состояние: ${listing.condition}`);
-    if (listing.tags) lines.push(`🏷️: ${listing.tags}`);
+    if (listing.tags) lines.push(`Теги: ${tagsToString(parseTags(listing.tags))}`);
     if (listing.notes) lines.push(`Заметки: ${listing.notes}`);
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   };
 
-  // 1. Копировать текст одного объявления
   const copyListingText = async (listing: Listing) => {
     const text = getListingText(listing);
     try {
@@ -75,7 +73,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     }
   };
 
-  // Копировать тексты всех готовых объявлений
   const copyAllTexts = async () => {
     const text = readyListings.map((l) => getListingText(l)).join('\n\n' + '='.repeat(40) + '\n\n');
     try {
@@ -87,12 +84,10 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     }
   };
 
-  // 2. Открыть Авито (страница создания объявления)
   const openAvito = () => {
     window.open('https://www.avito.ru/additem', '_blank');
   };
 
-  // 3. Скачать все фото одного объявления
   const downloadAllPhotos = async (listing: Listing) => {
     const photos = listing.photos || [];
     if (photos.length === 0) return;
@@ -111,7 +106,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(blobUrl);
-        // Небольшая задержка, чтобы браузер не заблокировал множественные скачивания
         if (i < photos.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, 300));
         }
@@ -218,7 +212,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
           {readyListings.map((listing) => (
             <div key={listing.id} className="card p-4">
               <div className="flex items-start gap-4">
-                {/* Превью фото */}
                 <div className="w-20 h-20 flex-shrink-0 bg-gray-100 rounded-lg overflow-hidden">
                   {listing.photos?.[0] ? (
                     <img
@@ -234,7 +227,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
                     </div>
                   )}
                 </div>
-                {/* Контент */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <h3
@@ -262,7 +254,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
                     </div>
                   )}
                 </div>
-                {/* Действия */}
                 <div className="flex flex-col gap-2 flex-shrink-0">
                   <button
                     onClick={() => copyListingText(listing)}
