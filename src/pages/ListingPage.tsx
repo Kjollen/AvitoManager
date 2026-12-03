@@ -55,7 +55,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const fetchAllTags = async () => {
     try {
-      const result = await pb.collection('listings').getList(1, 1, {
+      const result = await pb.collection('listings').getList(1, 200, {
         filter: `user = "${pb.authStore.model?.id}"`,
       });
       const tagsSet = new Set<string>();
@@ -83,8 +83,13 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const handleSave = async (newStatus?: 'draft' | 'ready') => {
     if (!id) return;
+    const userId = pb.authStore.model?.id;
+    if (!userId) {
+      alert('Сессия истекла. Войдите заново.');
+      navigate('/');
+      return;
+    }
     setSaving(true);
-
     try {
       const formData = new FormData();
       formData.append('title', title);
@@ -95,19 +100,18 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes);
       formData.append('status', newStatus || status);
-
+      // Гарантируем привязку к текущему пользователю (чинит старые пустые записи)
+      formData.append('user', userId);
       // Добавляем новые фото
       newPhotos.forEach((file) => {
         formData.append('photos', file);
       });
-
       // Удаляем отмеченные фото
       deletePhotoIndices.forEach((idx) => {
         if (listing?.photos[idx]) {
           formData.append(`photos-${listing.photos[idx]}`, '');
         }
       });
-
       const updated = await pb.collection('listings').update<Listing>(id, formData);
       setListing(updated);
       setIsEditing(false);
@@ -124,7 +128,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const handleDelete = async () => {
     if (!id) return;
     if (!confirm('Удалить объявление? Это действие нельзя отменить.')) return;
-
     try {
       await pb.collection('listings').delete(id);
       navigate('/');
@@ -185,7 +188,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
               listingId={listing.id}
             />
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Название</label>
               <input
@@ -196,7 +198,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 placeholder="Название объявления"
               />
             </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Описание</label>
               <textarea
@@ -206,7 +207,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 placeholder="Описание объявления"
               />
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Цена (₽)</label>
@@ -245,12 +245,10 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 </select>
               </div>
             </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Теги</label>
               <TagInput value={tags} onChange={setTags} suggestions={allTags} />
             </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Заметки (внутренние)</label>
               <textarea
@@ -260,7 +258,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 placeholder="Заметки для себя (не отображаются на Авито)"
               />
             </div>
-
             <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => handleSave('draft')}
