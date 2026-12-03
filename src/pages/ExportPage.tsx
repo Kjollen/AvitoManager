@@ -15,6 +15,7 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
   const [allListings, setAllListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -30,7 +31,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
         filter: `user = "${pb.authStore.model?.id}"`,
         sort: '-updated',
       });
-
       setAllListings(result.items);
       setReadyListings(result.items.filter((item) => item.status === 'ready') as Listing[]);
     } catch (err) {
@@ -40,48 +40,30 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     }
   };
 
-  const generateExportData = (listing: Listing) => {
-    const photoUrls = (listing.photos || []).map(
-      (photo) => `https://avitomanager.duckdns.org/api/files/listings/${listing.id}/${photo}`
-    );
-
-    return {
-      id: listing.id,
-      title: listing.title,
-      description: listing.description,
-      price: listing.price,
-      category: listing.category,
-      condition: listing.condition,
-      tags: parseTags(listing.tags),
-      photos: photoUrls,
-      notes: listing.notes,
-      status: listing.status,
-      created: listing.created,
-      updated: listing.updated,
-    };
+  // Формирует текст объявления для вставки на Авито
+  const getListingText = (listing: Listing): string => {
+    const lines = [
+      listing.title,
+      '',
+      listing.description || '',
+      '',
+      `Цена: ${formatPrice(listing.price)}`,
+    ];
+    if (listing.category) lines.push(`Категория: ${listing.category}`);
+    if (listing.condition) lines.push(`Состояние: ${listing.condition}`);
+    if (listing.tags) lines.push(`Теги: ${tagsToString(listing.tags)}`);
+    if (listing.notes) lines.push(`Заметки: ${listing.notes}`);
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   };
 
-  const exportAllAsJSON = () => {
-    const data = readyListings.map(generateExportData);
-    const json = JSON.stringify(data, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `avito-export-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const copyListingData = async (listing: Listing) => {
-    const data = generateExportData(listing);
-    const text = JSON.stringify(data, null, 2);
+  // 1. Копировать текст одного объявления
+  const copyListingText = async (listing: Listing) => {
+    const text = getListingText(listing);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(listing.id);
       setTimeout(() => setCopied(null), 2000);
-    } catch (err) {
-      // Fallback
+    } catch {
       const textarea = document.createElement('textarea');
       textarea.value = text;
       document.body.appendChild(textarea);
@@ -93,9 +75,9 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     }
   };
 
-  const copyAllData = async () => {
-    const data = readyListings.map(generateExportData);
-    const text = JSON.stringify(data, null, 2);
+  // Копировать тексты всех готовых объявлений
+  const copyAllTexts = async () => {
+    const text = readyListings.map((l) => getListingText(l)).join('\n\n' + '='.repeat(40) + '\n\n');
     try {
       await navigator.clipboard.writeText(text);
       setCopied('all');
@@ -103,6 +85,70 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     } catch (err) {
       console.error('Copy failed:', err);
     }
+  };
+
+  // 2. Открыть Авито (страница создания объявления)
+  const openAvito = () => {
+    window.open('https://www.avito.ru/additem', '_blank');
+  };
+
+  // 3. Скачать все фото одного объявления
+  const downloadAllPhotos = async (listing: Listing) => {
+    const photos = listing.photos || [];
+    if (photos.length === 0) return;
+    setDownloading(listing.id);
+    try {
+      for (let i = 0; i < photos.length; i++) {
+        const photo = photos[i];
+        const url = `https://avitomanager.duckdns.org/api/files/listings/${listing.id}/${photo}`;
+        const response = await fetch(url);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${listing.title || 'listing'}_${i + 1}_${photo}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        // Небольшая задержка, чтобы браузер не заблокировал множественные скачивания
+        if (i < photos.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+      }
+    } catch (err) {
+      console.error('Download failed:', err);
+      alert('Не удалось скачать фото. Разрешите скачивание нескольких файлов в настройках браузера.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const exportAllAsJSON = () => {
+    const data = readyListings.map((listing) => ({
+      id: listing.id,
+      title: listing.title,
+      description: listing.description,
+      price: listing.price,
+      category: listing.category,
+      condition: listing.condition,
+      tags: parseTags(listing.tags),
+      photos: (listing.photos || []).map(
+        (photo) => `https://avitomanager.duckdns.org/api/files/listings/${listing.id}/${photo}`
+      ),
+      notes: listing.notes,
+      status: listing.status,
+      created: listing.created,
+      updated: listing.updated,
+    }));
+    const json = JSON.stringify(data, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `avito-export-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const markAsPublished = async (listing: Listing) => {
@@ -128,22 +174,29 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">📤 Экспорт объявлений</h1>
           <p className="text-gray-500 mt-1">
-            Готовых к публикации: <span className="font-medium text-green-600">{readyListings.length}</span> из{' '}
+            Готовых к публикации:{' '}
+            <span className="font-medium text-green-600">{readyListings.length}</span> из{' '}
             <span className="font-medium">{allListings.length}</span>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
-            onClick={copyAllData}
+            onClick={copyAllTexts}
             disabled={readyListings.length === 0}
             className="btn-secondary text-sm"
           >
-            {copied === 'all' ? '✅ Скопировано!' : '📋 Скопировать всё'}
+            {copied === 'all' ? '✅ Скопировано!' : '📋 Скопировать все тексты'}
+          </button>
+          <button
+            onClick={openAvito}
+            className="btn-primary text-sm"
+          >
+            🌐 Открыть Авито
           </button>
           <button
             onClick={exportAllAsJSON}
             disabled={readyListings.length === 0}
-            className="btn-primary text-sm"
+            className="btn-secondary text-sm"
           >
             💾 Экспорт JSON
           </button>
@@ -181,7 +234,6 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
                     </div>
                   )}
                 </div>
-
                 {/* Контент */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
@@ -210,18 +262,26 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
                     </div>
                   )}
                 </div>
-
                 {/* Действия */}
                 <div className="flex flex-col gap-2 flex-shrink-0">
                   <button
-                    onClick={() => copyListingData(listing)}
+                    onClick={() => copyListingText(listing)}
                     className={`text-sm px-3 py-1.5 rounded-lg font-medium transition-colors ${
                       copied === listing.id
                         ? 'bg-green-100 text-green-700'
                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
+                    title="Скопировать текст для вставки на Авито"
                   >
-                    {copied === listing.id ? '✅ OK' : '📋 Копировать'}
+                    {copied === listing.id ? '✅ OK' : '📋 Текст'}
+                  </button>
+                  <button
+                    onClick={() => downloadAllPhotos(listing)}
+                    disabled={downloading === listing.id}
+                    className="text-sm px-3 py-1.5 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors disabled:opacity-50"
+                    title="Скачать все фото объявления"
+                  >
+                    {downloading === listing.id ? '⏳ ...' : '📥 Фото'}
                   </button>
                   <button
                     onClick={() => markAsPublished(listing)}
