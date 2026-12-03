@@ -33,9 +33,10 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
 
   const fetchAllTags = async () => {
     try {
-      const result = await pb.collection('listings').getList(1, 200, {
+      // Загружаем все объявления без фильтра
+      const result = await pb.collection('listings').getList(1, 200, { sort: '-updated' });
       const tagsSet = new Set<string>();
-      result.items.forEach((item: any) => {
+      result.items.forEach((item) => {
         if (item.tags) {
           parseTags(item.tags as string).forEach((t) => tagsSet.add(t));
         }
@@ -49,12 +50,6 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
   const handleSave = async (status: 'draft' | 'ready') => {
     if (!title.trim()) {
       alert('Введите название объявления');
-      return;
-    }
-    const userId = pb.authStore.model?.id;
-    if (!userId) {
-      alert('Сессия истекла. Войдите заново.');
-      navigate('/');
       return;
     }
     setSaving(true);
