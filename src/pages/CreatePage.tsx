@@ -14,7 +14,6 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [allTags, setAllTags] = useState<string[]>([]);
-
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState<number>(0);
@@ -34,11 +33,11 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
 
   const fetchAllTags = async () => {
     try {
-      const result = await pb.collection('listings').getList(1, 1, {
+      const result = await pb.collection('listings').getList(1, 200, {
         filter: `user = "${pb.authStore.model?.id}"`,
       });
       const tagsSet = new Set<string>();
-      result.items.forEach((item) => {
+      result.items.forEach((item: any) => {
         if (item.tags) {
           parseTags(item.tags as string).forEach((t) => tagsSet.add(t));
         }
@@ -54,7 +53,12 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
       alert('Введите название объявления');
       return;
     }
-
+    const userId = pb.authStore.model?.id;
+    if (!userId) {
+      alert('Сессия истекла. Войдите заново.');
+      navigate('/');
+      return;
+    }
     setSaving(true);
     try {
       const formData = new FormData();
@@ -66,12 +70,12 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes.trim());
       formData.append('status', status);
-
+      // Привязываем объявление к текущему пользователю
+      formData.append('user', userId);
       // Фото
       photos.forEach((file) => {
         formData.append('photos', file);
       });
-
       const result = await pb.collection('listings').create(formData);
       navigate(`/listing/${result.id}`);
     } catch (err: any) {
