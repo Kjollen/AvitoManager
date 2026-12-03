@@ -34,8 +34,6 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
   const fetchAllTags = async () => {
     try {
       const result = await pb.collection('listings').getList(1, 200, {
-        filter: `user = "${pb.authStore.model?.id}"`,
-      });
       const tagsSet = new Set<string>();
       result.items.forEach((item: any) => {
         if (item.tags) {
@@ -70,8 +68,6 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes.trim());
       formData.append('status', status);
-      // Привязываем объявление к текущему пользователю
-      formData.append('user', userId);
       // Фото
       photos.forEach((file) => {
         formData.append('photos', file);
