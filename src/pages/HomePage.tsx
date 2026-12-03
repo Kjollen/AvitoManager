@@ -23,26 +23,30 @@ export default function HomePage({ isAuthenticated, onLoginClick }: HomePageProp
       setLoading(false);
       return;
     }
-
     try {
-      let filter = `user = "${pb.authStore.model?.id}"`;
-
-      if (statusFilter) {
-        filter += ` && status = "${statusFilter}"`;
-      }
-      if (categoryFilter) {
-        filter += ` && category = "${categoryFilter}"`;
-      }
-      if (search) {
-        filter += ` && title ~ "${search}"`;
-      }
-
-      const result = await pb.collection('listings').getList<Listing>(1, 50, {
-        filter,
+      // Загружаем все объявления без фильтра по user
+      const result = await pb.collection('listings').getList<Listing>(1, 200, {
         sort: '-updated',
       });
+      let items = result.items as Listing[];
 
-      setListings(result.items as Listing[]);
+      // Фильтрация на клиенте (надёжнее, чем PB filter)
+      if (statusFilter) {
+        items = items.filter((l) => l.status === statusFilter);
+      }
+      if (categoryFilter) {
+        items = items.filter((l) => l.category === categoryFilter);
+      }
+      if (search) {
+        const q = search.toLowerCase();
+        items = items.filter(
+          (l) =>
+            l.title?.toLowerCase().includes(q) ||
+            l.description?.toLowerCase().includes(q) ||
+            l.tags?.toLowerCase().includes(q)
+        );
+      }
+      setListings(items);
     } catch (err) {
       console.error('Error fetching listings:', err);
     } finally {
