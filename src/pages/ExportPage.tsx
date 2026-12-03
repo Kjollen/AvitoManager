@@ -51,7 +51,7 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     ];
     if (listing.category) lines.push(`Категория: ${listing.category}`);
     if (listing.condition) lines.push(`Состояние: ${listing.condition}`);
-    if (listing.tags) lines.push(`Теги: ${tagsToString(listing.tags)}`);
+    if (listing.tags) lines.push(`🏷️: ${listing.tags}`);
     if (listing.notes) lines.push(`Заметки: ${listing.notes}`);
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   };
