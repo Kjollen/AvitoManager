@@ -40,9 +40,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const fetchListing = async () => {
     try {
-      const result = await pb.collection('listings').getOne<Listing>(id!, {
-        expand: 'user',
-      });
+      // Убрали expand: 'user' — поле user удалено
+      const result = await pb.collection('listings').getOne<Listing>(id!);
       setListing(result);
       populateForm(result);
     } catch (err) {
@@ -55,9 +54,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const fetchAllTags = async () => {
     try {
-      const result = await pb.collection('listings').getList(1, 200, {
-        filter: `user = "${pb.authStore.model?.id}"`,
-      });
+      const result = await pb.collection('listings').getList(1, 200, { sort: '-updated' });
       const tagsSet = new Set<string>();
       result.items.forEach((item: any) => {
         if (item.tags) {
@@ -83,12 +80,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const handleSave = async (newStatus?: 'draft' | 'ready') => {
     if (!id) return;
-    const userId = pb.authStore.model?.id;
-    if (!userId) {
-      alert('Сессия истекла. Войдите заново.');
-      navigate('/');
-      return;
-    }
     setSaving(true);
     try {
       const formData = new FormData();
@@ -100,8 +91,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes);
       formData.append('status', newStatus || status);
-      // Гарантируем привязку к текущему пользователю (чинит старые пустые записи)
-      formData.append('user', userId);
       // Добавляем новые фото
       newPhotos.forEach((file) => {
         formData.append('photos', file);
