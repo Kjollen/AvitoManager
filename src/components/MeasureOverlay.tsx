@@ -85,20 +85,38 @@ export default function MeasureOverlay({ photos, listingId, onClose, onSaved }: 
     setPending(null); setSecond(null); setValue('');
   };
 
-  const save = () => {
-    const canvas = canvasRef.current; if (!canvas) return;
-    setSaving(true);
-    canvas.toBlob(async (blob) => {
-      if (!blob) { setSaving(false); return; }
-      try {
-        const file = new File([blob], `measure-${Date.now()}.png`, { type: 'image/png' });
-        const fd = new FormData(); fd.append('photos', file);
-        await pb.collection('listings').update(listingId, fd);
-        onSaved();
-      } catch (err) { console.error(err); alert('Не удалось сохранить'); }
-      finally { setSaving(false); }
-    }, 'image/png');
-  };
+  const save = async () => {
+  const canvas = canvasRef.current; if (!canvas) return;
+  setSaving(true);
+  try {
+    // Получаем текущую запись, чтобы сохранить существующие фото
+    const record = await pb.collection('listings').getOne(listingId);
+    const existingPhotos = record.photos || [];
+    
+    // Создаём файл из canvas
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/png');
+    });
+    if (!blob) { setSaving(false); return; }
+    
+    const file = new File([blob], `measure-${Date.now()}.png`, { type: 'image/png' });
+    
+    // Создаём FormData со всеми существующими фото + новое
+    const fd = new FormData();
+    existingPhotos.forEach((photo: string) => {
+      fd.append('photos', photo);
+    });
+    fd.append('photos', file);
+    
+    await pb.collection('listings').update(listingId, fd);
+    onSaved();
+  } catch (err) {
+    console.error(err);
+    alert('Не удалось сохранить');
+  } finally {
+    setSaving(false);
+  }
+};
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2" onClick={onClose}>
