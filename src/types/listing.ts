@@ -10,6 +10,7 @@ export interface Listing {
   tags?: string;
   photos?: string[];
   video?: string;
+  measurements?: string;
   notes?: string;
   status: ListingStatus;
   created: string;
