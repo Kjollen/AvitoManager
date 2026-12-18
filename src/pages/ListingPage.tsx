@@ -97,7 +97,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       });
       // Удаляем отмеченные фото
       deletePhotoIndices.forEach((idx) => {
-        if (listing?.photos[idx]) {
+        if (listing?.photos?.[idx]) {
           formData.append(`photos-${listing.photos[idx]}`, '');
         }
       });
