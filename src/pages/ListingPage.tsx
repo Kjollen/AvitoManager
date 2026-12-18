@@ -20,6 +20,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [allTags, setAllTags] = useState<string[]>([]);
+  const [downloadingVideo, setDownloadingVideo] = useState(false);
 
   // Form state
   const [title, setTitle] = useState('');
@@ -32,6 +33,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [status, setStatus] = useState<'draft' | 'ready' | 'published'>('draft');
   const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [deletePhotoIndices, setDeletePhotoIndices] = useState<number[]>([]);
+  const [newVideo, setNewVideo] = useState<File | null>(null);
+  const [videoToDelete, setVideoToDelete] = useState(false);
 
   useEffect(() => {
     if (id) fetchListing();
@@ -40,7 +43,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   const fetchListing = async () => {
     try {
-      // Убрали expand: 'user' — поле user удалено
       const result = await pb.collection('listings').getOne<Listing>(id!);
       setListing(result);
       populateForm(result);
@@ -76,6 +78,34 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     setTags(parseTags(data.tags || ''));
     setNotes(data.notes || '');
     setStatus(data.status || 'draft');
+    setNewVideo(null);
+    setVideoToDelete(false);
+  };
+
+  const getVideoUrl = (rec: Listing) =>
+    `https://avitomanager.duckdns.org/api/files/listings/${rec.id}/${rec.video}`;
+
+  // Скачивание видео через blob — работает и на телефоне
+  const downloadVideo = async () => {
+    if (!listing?.video) return;
+    setDownloadingVideo(true);
+    try {
+      const response = await fetch(getVideoUrl(listing));
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${listing.title || 'video'}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error('Video download failed:', err);
+      alert('Не удалось скачать видео. Открой его и сохрани через меню браузера.');
+    } finally {
+      setDownloadingVideo(false);
+    }
   };
 
   const handleSave = async (newStatus?: 'draft' | 'ready') => {
@@ -91,21 +121,25 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes);
       formData.append('status', newStatus || status);
-      // Добавляем новые фото
-      newPhotos.forEach((file) => {
-        formData.append('photos', file);
-      });
-      // Удаляем отмеченные фото
+      newPhotos.forEach((file) => formData.append('photos', file));
       deletePhotoIndices.forEach((idx) => {
         if (listing?.photos?.[idx]) {
           formData.append(`photos-${listing.photos[idx]}`, '');
         }
       });
+      // Видео: новый файл перезаписывает, удаление — очищает поле
+      if (newVideo) {
+        formData.append('video', newVideo);
+      } else if (videoToDelete) {
+        formData.append('video', '');
+      }
       const updated = await pb.collection('listings').update<Listing>(id, formData);
       setListing(updated);
       setIsEditing(false);
       setNewPhotos([]);
       setDeletePhotoIndices([]);
+      setNewVideo(null);
+      setVideoToDelete(false);
     } catch (err: any) {
       console.error('Error saving listing:', err);
       alert('Ошибка сохранения: ' + (err.message || 'Неизвестная ошибка'));
@@ -149,7 +183,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6">
-      {/* Навигация */}
       <button
         onClick={() => navigate('/')}
         className="flex items-center gap-1 text-gray-600 hover:text-gray-900 mb-4 transition-colors"
@@ -160,16 +193,35 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
         Назад
       </button>
 
-      {/* Галерея */}
+      {/* Галерея фото */}
       {!isEditing && (
         <div className="mb-6">
           <PhotoGallery photos={listing.photos || []} listingId={listing.id} />
         </div>
       )}
 
+      {/* Видео в режиме просмотра */}
+      {!isEditing && listing.video && (
+        <div className="mb-6">
+          <h3 className="font-medium text-gray-700 mb-2">🎥 Видео</h3>
+          <video
+            src={getVideoUrl(listing)}
+            controls
+            playsInline
+            className="w-full rounded-xl bg-black max-h-[400px]"
+          />
+          <button
+            onClick={downloadVideo}
+            disabled={downloadingVideo}
+            className="btn-secondary mt-2 text-sm"
+          >
+            {downloadingVideo ? '⏳ Скачивание...' : '⬇️ Скачать видео'}
+          </button>
+        </div>
+      )}
+
       <div className="card p-6">
         {isEditing ? (
-          /* Режим редактирования */
           <div className="space-y-6">
             <PhotoUploader
               value={newPhotos}
@@ -177,60 +229,89 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
               listingId={listing.id}
             />
+
+            {/* Видео в режиме редактирования */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Видео</label>
+              {listing.video && !newVideo && !videoToDelete && (
+                <div className="mb-2">
+                  <video
+                    src={getVideoUrl(listing)}
+                    controls
+                    playsInline
+                    className="w-full rounded-lg bg-black max-h-[300px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVideoToDelete(true)}
+                    className="text-sm text-red-600 hover:text-red-700 mt-1"
+                  >
+                    🗑️ Удалить текущее видео
+                  </button>
+                </div>
+              )}
+              {videoToDelete && !newVideo && (
+                <p className="text-sm text-gray-500 mb-2">Текущее видео будет удалено при сохранении.</p>
+              )}
+              {!newVideo ? (
+                <label className="cursor-pointer block border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+                  <input
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file && file.size <= 20 * 1024 * 1024) {
+                        setNewVideo(file);
+                        setVideoToDelete(false);
+                      } else if (file) {
+                        alert('Файл слишком большой (макс. 20 МБ)');
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <p className="text-sm text-gray-600">
+                    {listing.video ? '🔄 Заменить видео' : '📹 Загрузить видео (до 20 МБ)'}
+                  </p>
+                </label>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-sm text-gray-600">📹 {newVideo.name}</p>
+                  <button
+                    type="button"
+                    onClick={() => setNewVideo(null)}
+                    className="text-sm text-red-600 hover:text-red-700"
+                  >
+                    Отменить выбор
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Название</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="input-field"
-                placeholder="Название объявления"
-              />
+              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="input-field" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Описание</label>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="input-field min-h-[120px]"
-                placeholder="Описание объявления"
-              />
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="input-field min-h-[120px]" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Цена (₽)</label>
-                <input
-                  type="number"
-                  value={price}
-                  onChange={(e) => setPrice(Number(e.target.value))}
-                  className="input-field"
-                  min={0}
-                />
+                <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))} className="input-field" min={0} />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Категория</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="input-field"
-                >
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className="input-field">
                   <option value="">Выберите...</option>
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
+                  {CATEGORIES.map((cat) => (<option key={cat} value={cat}>{cat}</option>))}
                 </select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Состояние</label>
-                <select
-                  value={condition}
-                  onChange={(e) => setCondition(e.target.value)}
-                  className="input-field"
-                >
+                <select value={condition} onChange={(e) => setCondition(e.target.value)} className="input-field">
                   <option value="">Выберите...</option>
-                  {CONDITIONS.map((cond) => (
-                    <option key={cond} value={cond}>{cond}</option>
-                  ))}
+                  {CONDITIONS.map((cond) => (<option key={cond} value={cond}>{cond}</option>))}
                 </select>
               </div>
             </div>
@@ -240,38 +321,21 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Заметки (внутренние)</label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="input-field min-h-[80px]"
-                placeholder="Заметки для себя (не отображаются на Авито)"
-              />
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="input-field min-h-[80px]" />
             </div>
             <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => handleSave('draft')}
-                disabled={saving}
-                className="btn-secondary"
-              >
+              <button onClick={() => handleSave('draft')} disabled={saving} className="btn-secondary">
                 {saving ? 'Сохранение...' : 'Сохранить черновик'}
               </button>
-              <button
-                onClick={() => handleSave('ready')}
-                disabled={saving}
-                className="btn-primary"
-              >
+              <button onClick={() => handleSave('ready')} disabled={saving} className="btn-primary">
                 {saving ? 'Сохранение...' : 'Готово к публикации'}
               </button>
-              <button
-                onClick={() => { setIsEditing(false); populateForm(listing); }}
-                className="btn-secondary ml-auto"
-              >
+              <button onClick={() => { setIsEditing(false); populateForm(listing); }} className="btn-secondary ml-auto">
                 Отмена
               </button>
             </div>
           </div>
         ) : (
-          /* Режим просмотра */
           <div>
             <div className="flex items-start justify-between mb-4">
               <div>
@@ -280,8 +344,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               </div>
               <StatusBadge status={listing.status} />
             </div>
-
-            {/* Мета-информация */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
               <div className="bg-gray-50 rounded-lg p-3">
                 <p className="text-xs text-gray-500">Категория</p>
@@ -300,31 +362,20 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 <p className="font-medium text-gray-900 text-sm">{formatDate(listing.updated)}</p>
               </div>
             </div>
-
-            {/* Описание */}
             <div className="mb-6">
               <h3 className="font-medium text-gray-700 mb-2">Описание</h3>
               <p className="text-gray-900 whitespace-pre-wrap">{listing.description || 'Нет описания'}</p>
             </div>
-
-            {/* Теги */}
             {tags.length > 0 && (
               <div className="mb-6">
                 <h3 className="font-medium text-gray-700 mb-2">Теги</h3>
                 <div className="flex flex-wrap gap-2">
                   {tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="bg-primary-100 text-primary-800 text-sm px-3 py-1 rounded-full"
-                    >
-                      {tag}
-                    </span>
+                    <span key={tag} className="bg-primary-100 text-primary-800 text-sm px-3 py-1 rounded-full">{tag}</span>
                   ))}
                 </div>
               </div>
             )}
-
-            {/* Заметки */}
             {listing.notes && (
               <div className="mb-6">
                 <h3 className="font-medium text-gray-700 mb-2">📝 Заметки</h3>
@@ -333,8 +384,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 </div>
               </div>
             )}
-
-            {/* Смена статуса */}
             <div className="mb-6">
               <h3 className="font-medium text-gray-700 mb-2">Статус</h3>
               <div className="flex gap-2">
@@ -343,9 +392,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                     key={opt.value}
                     onClick={() => handleStatusChange(opt.value as any)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      listing.status === opt.value
-                        ? 'bg-primary-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      listing.status === opt.value ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
                     {opt.label}
@@ -353,21 +400,10 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 ))}
               </div>
             </div>
-
-            {/* Действия */}
             <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-100">
-              <button onClick={() => setIsEditing(true)} className="btn-primary">
-                ✏️ Редактировать
-              </button>
-              <button
-                onClick={() => navigate('/export')}
-                className="btn-secondary"
-              >
-                📤 Экспорт
-              </button>
-              <button onClick={handleDelete} className="btn-danger ml-auto">
-                🗑️ Удалить
-              </button>
+              <button onClick={() => setIsEditing(true)} className="btn-primary">✏️ Редактировать</button>
+              <button onClick={() => navigate('/export')} className="btn-secondary">📤 Экспорт</button>
+              <button onClick={handleDelete} className="btn-danger ml-auto">🗑️ Удалить</button>
             </div>
           </div>
         )}
