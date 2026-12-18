@@ -23,6 +23,7 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
+  const [measurements, setMeasurements] = useState('');
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -62,6 +63,7 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
       formData.append('condition', condition);
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes.trim());
+      formData.append('measurements', measurements.trim());
       formData.append('status', status);
       
       // Фото
@@ -233,6 +235,12 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
             className="input-field min-h-[80px]"
             placeholder="Внутренние заметки, ссылки, напоминания..."
           />
+        </div>
+                {/* Замеры */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">📏 Замеры</label>
+          <input type="text" value={measurements} onChange={(e) => setMeasurements(e.target.value)}
+            className="input-field" placeholder="Длина 66, ПОГ 65, Рукав 67, Плечи 50" />
         </div>
 
         {/* Кнопки */}
