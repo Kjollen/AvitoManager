@@ -1,50 +1,51 @@
+export type ListingStatus = 'draft' | 'ready' | 'published';
+
 export interface Listing {
   id: string;
   title: string;
-  description: string;
+  description?: string;
   price: number;
-  category: string;
-  condition: string;
-  tags: string;
-  photos: string[];
-  status: 'draft' | 'ready' | 'published';
-  notes: string;
+  category?: string;
+  condition?: string;
+  tags?: string;
+  photos?: string[];
+  video?: string;
+  notes?: string;
+  status: ListingStatus;
   created: string;
   updated: string;
-  user: string;
-  expand?: {
-    user?: {
-      id: string;
-      email: string;
-    };
-  };
 }
-
-export const CATEGORIES = [
-  'Одежда',
-  'Обувь',
-  'Техника',
-  'Дом и сад',
-  'Красота и здоровье',
-  'Детские товары',
-  'Спорт и отдых',
-  'Хобби и книги',
-  'Транспорт',
-  'Недвижимость',
-  'Работа',
-  'Услуги',
-  'Другое',
-];
-
-export const CONDITIONS = [
-  'Новое',
-  'Б/у в отличном состоянии',
-  'Б/у в хорошем состоянии',
-  'Б/у',
-];
 
 export const STATUS_OPTIONS = [
   { value: 'draft', label: 'Черновик' },
   { value: 'ready', label: 'Готово к публикации' },
   { value: 'published', label: 'Опубликовано' },
-];
+] as const;
+
+export const CATEGORIES = [
+  'Одежда',
+  'Обувь',
+  'Аксессуары',
+  'Сумки',
+  'Украшения',
+  'Часы',
+  'Косметика',
+  'Парфюмерия',
+  'Товары для дома',
+  'Товары для кухни',
+  'Текстиль',
+  'Декор',
+  'Электроника',
+  'Книги',
+  'Игрушки',
+  'Спорт',
+  'Хобби',
+  'Другое',
+] as const;
+
+export const CONDITIONS = [
+  'Новое',
+  'Б/у в отличном состоянии',
+  'Б/у в хорошем состоянии',
+  'Б/у в удовлетворительном состоянии',
+] as const;
