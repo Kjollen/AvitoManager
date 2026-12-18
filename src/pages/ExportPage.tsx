@@ -126,7 +126,7 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
       price: listing.price,
       category: listing.category,
       condition: listing.condition,
-      tags: parseTags(listing.tags),
+      tags: parseTags(listing.tags || ''),
       photos: (listing.photos || []).map(
         (photo) => `https://avitomanager.duckdns.org/api/files/listings/${listing.id}/${photo}`
       ),
