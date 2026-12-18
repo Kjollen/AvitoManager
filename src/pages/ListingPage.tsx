@@ -125,10 +125,12 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('notes', notes);
       formData.append('measurements', measurements);
       formData.append('status', newStatus || status);
+            // 1. Оставляем существующие фото, которые НЕ помечены на удаление
+      const photosToKeep = (listing?.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx));
+      photosToKeep.forEach((photo) => formData.append('photos', photo));
+
+      // 2. Добавляем новые фото
       newPhotos.forEach((file) => formData.append('photos', file));
-      deletePhotoIndices.forEach((idx) => {
-        if (listing?.photos?.[idx]) {
-          formData.append(`photos-${listing.photos[idx]}`, '');
         }
       });
       if (newVideo) {
