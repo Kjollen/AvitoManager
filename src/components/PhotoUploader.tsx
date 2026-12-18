@@ -6,9 +6,16 @@ interface PhotoUploaderProps {
   onChange: (files: File[]) => void;
   existingPhotos?: string[];
   listingId?: string;
+  onRemoveExisting?: (index: number) => void;
 }
 
-export default function PhotoUploader({ value, onChange, existingPhotos = [], listingId }: PhotoUploaderProps) {
+export default function PhotoUploader({
+  value,
+  onChange,
+  existingPhotos = [],
+  listingId,
+  onRemoveExisting,
+}: PhotoUploaderProps) {
   const [previews, setPreviews] = useState<string[]>([]);
   const [isCompressing, setIsCompressing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -16,26 +23,19 @@ export default function PhotoUploader({ value, onChange, existingPhotos = [], li
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setIsCompressing(true);
-
     try {
       const newPreviews: string[] = [];
       const compressedFiles: File[] = [];
-
       for (const file of Array.from(files)) {
         if (!file.type.startsWith('image/')) continue;
-
-        // Создаём превью
         const preview = await createPreview(file);
         newPreviews.push(preview);
-
-        // Сжимаем
         const compressed = await compressImage(file);
         const compressedFile = new File([compressed], file.name.replace(/\.[^.]+$/, '.jpg'), {
           type: 'image/jpeg',
         });
         compressedFiles.push(compressedFile);
       }
-
       setPreviews([...previews, ...newPreviews]);
       onChange([...value, ...compressedFiles]);
     } catch (error) {
@@ -63,18 +63,35 @@ export default function PhotoUploader({ value, onChange, existingPhotos = [], li
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
         {/* Существующие фото */}
         {existingPhotos.map((photo, idx) => (
-          <div key={`existing-${idx}`} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
+          <div
+            key={`existing-${idx}`}
+            className="relative aspect-square rounded-lg overflow-hidden border border-gray-200"
+          >
             <img
               src={getExistingPhotoUrl(photo)}
               alt={`Фото ${idx + 1}`}
               className="w-full h-full object-cover"
             />
+            {onRemoveExisting && (
+              <button
+                type="button"
+                onClick={() => onRemoveExisting(idx)}
+                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center hover:bg-red-600 transition-colors shadow"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
           </div>
         ))}
 
         {/* Новые фото (превью) */}
         {previews.map((preview, idx) => (
-          <div key={`preview-${idx}`} className="relative aspect-square rounded-lg overflow-hidden border-2 border-primary-300">
+          <div
+            key={`preview-${idx}`}
+            className="relative aspect-square rounded-lg overflow-hidden border-2 border-primary-300"
+          >
             <img
               src={preview}
               alt={`Новое фото ${idx + 1}`}
@@ -117,7 +134,6 @@ export default function PhotoUploader({ value, onChange, existingPhotos = [], li
           )}
         </button>
       </div>
-
       <input
         ref={fileInputRef}
         type="file"
@@ -126,7 +142,6 @@ export default function PhotoUploader({ value, onChange, existingPhotos = [], li
         onChange={(e) => handleFiles(e.target.files)}
         className="hidden"
       />
-
       <p className="text-xs text-gray-400 mt-2">
         Фото автоматически сжимаются до 1200px. Поддерживаются JPEG, PNG, WebP.
       </p>
