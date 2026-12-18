@@ -50,6 +50,7 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
     ];
     if (listing.category) lines.push(`Категория: ${listing.category}`);
     if (listing.condition) lines.push(`Состояние: ${listing.condition}`);
+    if (listing.measurements) lines.push(`Замеры: ${listing.measurements}`);
     if (listing.tags) lines.push(`Теги: ${tagsToString(parseTags(listing.tags))}`);
     if (listing.notes) lines.push(`Заметки: ${listing.notes}`);
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
