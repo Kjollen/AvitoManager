@@ -6,6 +6,7 @@ import PhotoUploader from '../components/PhotoUploader';
 import TagInput from '../components/TagInput';
 import StatusBadge from '../components/StatusBadge';
 import PhotoGallery from '../components/PhotoGallery';
+import MeasureOverlay from '../components/MeasureOverlay';
 import { tagsToString, parseTags, formatPrice, formatDate } from '../lib/utils';
 
 interface ListingPageProps {
@@ -21,6 +22,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [saving, setSaving] = useState(false);
   const [allTags, setAllTags] = useState<string[]>([]);
   const [downloadingVideo, setDownloadingVideo] = useState(false);
+  const [showMeasure, setShowMeasure] = useState(false);
 
   // Form state
   const [title, setTitle] = useState('');
@@ -30,6 +32,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [condition, setCondition] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
+  const [measurements, setMeasurements] = useState('');
   const [status, setStatus] = useState<'draft' | 'ready' | 'published'>('draft');
   const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [deletePhotoIndices, setDeletePhotoIndices] = useState<number[]>([]);
@@ -77,6 +80,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     setCondition(data.condition || '');
     setTags(parseTags(data.tags || ''));
     setNotes(data.notes || '');
+    setMeasurements(data.measurements || '');
     setStatus(data.status || 'draft');
     setNewVideo(null);
     setVideoToDelete(false);
@@ -85,7 +89,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const getVideoUrl = (rec: Listing) =>
     `https://avitomanager.duckdns.org/api/files/listings/${rec.id}/${rec.video}`;
 
-  // Скачивание видео через blob — работает и на телефоне
   const downloadVideo = async () => {
     if (!listing?.video) return;
     setDownloadingVideo(true);
@@ -120,6 +123,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('condition', condition);
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes);
+      formData.append('measurements', measurements);
       formData.append('status', newStatus || status);
       newPhotos.forEach((file) => formData.append('photos', file));
       deletePhotoIndices.forEach((idx) => {
@@ -127,7 +131,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
           formData.append(`photos-${listing.photos[idx]}`, '');
         }
       });
-      // Видео: новый файл перезаписывает, удаление — очищает поле
       if (newVideo) {
         formData.append('video', newVideo);
       } else if (videoToDelete) {
@@ -197,6 +200,11 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       {!isEditing && (
         <div className="mb-6">
           <PhotoGallery photos={listing.photos || []} listingId={listing.id} />
+          {listing.photos && listing.photos.length > 0 && (
+            <button onClick={() => setShowMeasure(true)} className="btn-secondary mt-2 text-sm">
+              📐 Добавить замеры на фото
+            </button>
+          )}
         </div>
       )}
 
@@ -320,6 +328,11 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               <TagInput value={tags} onChange={setTags} suggestions={allTags} />
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">📏 Замеры</label>
+              <input type="text" value={measurements} onChange={(e) => setMeasurements(e.target.value)}
+                className="input-field" placeholder="Длина 66, ПОГ 65, Рукав 67, Плечи 50" />
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Заметки (внутренние)</label>
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="input-field min-h-[80px]" />
             </div>
@@ -376,6 +389,12 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 </div>
               </div>
             )}
+            {listing.measurements && (
+              <div className="mb-6">
+                <h3 className="font-medium text-gray-700 mb-2">📏 Замеры</h3>
+                <p className="text-gray-900">{listing.measurements}</p>
+              </div>
+            )}
             {listing.notes && (
               <div className="mb-6">
                 <h3 className="font-medium text-gray-700 mb-2">📝 Заметки</h3>
@@ -408,6 +427,15 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
           </div>
         )}
       </div>
+
+      {showMeasure && (
+        <MeasureOverlay
+          photos={listing.photos || []}
+          listingId={listing.id}
+          onClose={() => setShowMeasure(false)}
+          onSaved={() => { setShowMeasure(false); fetchListing(); }}
+        />
+      )}
     </div>
   );
 }
