@@ -37,9 +37,9 @@ export default function ListingCard({ listing, onClick }: ListingCardProps) {
         <div className="absolute top-2 right-2">
           <StatusBadge status={listing.status} />
         </div>
-        {listing.photos?.length > 1 && (
+        {(listing.photos?.length ?? 0) > 1 && (
           <div className="absolute bottom-2 right-2 bg-black/60 text-white text-xs px-2 py-0.5 rounded">
-            {listing.photos.length} фото
+            {listing.photos?.length ?? 0} фото
           </div>
         )}
       </div>
