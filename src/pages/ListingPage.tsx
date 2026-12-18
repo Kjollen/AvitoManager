@@ -234,12 +234,21 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       <div className="card p-6">
         {isEditing ? (
           <div className="space-y-6">
-            <PhotoUploader
-              value={newPhotos}
-              onChange={setNewPhotos}
-              existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
-              listingId={listing.id}
-            />
+           <PhotoUploader
+  value={newPhotos}
+  onChange={setNewPhotos}
+  existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
+  listingId={listing.id}
+  onRemoveExisting={(idx) => {
+    // idx — это индекс в отфильтрованном массиве existingPhotos
+    // Нужно найти оригинальный индекс в listing.photos
+    const filteredPhotos = (listing.photos || []).filter((_, i) => !deletePhotoIndices.includes(i));
+    const originalIndex = listing.photos?.indexOf(filteredPhotos[idx]);
+    if (originalIndex !== undefined && originalIndex !== -1) {
+      setDeletePhotoIndices([...deletePhotoIndices, originalIndex]);
+    }
+  }}
+/>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Видео</label>
