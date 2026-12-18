@@ -279,17 +279,17 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                     accept="video/*"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file && file.size <= 20 * 1024 * 1024) {
+                      if (file && file.size <= 50 * 1024 * 1024) {
                         setNewVideo(file);
                         setVideoToDelete(false);
                       } else if (file) {
-                        alert('Файл слишком большой (макс. 20 МБ)');
+                        alert('Файл слишком большой (макс. 50 МБ)');
                       }
                     }}
                     className="hidden"
                   />
                   <p className="text-sm text-gray-600">
-                    {listing.video ? '🔄 Заменить видео' : '📹 Загрузить видео (до 20 МБ)'}
+                    {listing.video ? '🔄 Заменить видео' : '📹 Загрузить видео (до 50 МБ)'}
                   </p>
                 </label>
               ) : (
