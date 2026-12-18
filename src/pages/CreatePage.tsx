@@ -22,6 +22,7 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
   const [tags, setTags] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
+  const [video, setVideo] = useState<File | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -33,7 +34,6 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
 
   const fetchAllTags = async () => {
     try {
-      // Загружаем все объявления без фильтра
       const result = await pb.collection('listings').getList(1, 200, { sort: '-updated' });
       const tagsSet = new Set<string>();
       result.items.forEach((item) => {
@@ -63,10 +63,17 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
       formData.append('tags', tagsToString(tags));
       formData.append('notes', notes.trim());
       formData.append('status', status);
+      
       // Фото
       photos.forEach((file) => {
         formData.append('photos', file);
       });
+      
+      // Видео
+      if (video) {
+        formData.append('video', video);
+      }
+
       const result = await pb.collection('listings').create(formData);
       navigate(`/listing/${result.id}`);
     } catch (err: any) {
@@ -93,6 +100,50 @@ export default function CreatePage({ isAuthenticated }: CreatePageProps) {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">Фотографии</label>
           <PhotoUploader value={photos} onChange={setPhotos} />
+        </div>
+
+        {/* Видео */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Видео <span className="text-gray-400 font-normal">(до 20 МБ)</span>
+          </label>
+          <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+            {video ? (
+              <div className="space-y-2">
+                <p className="text-sm text-gray-600">📹 {video.name}</p>
+                <button
+                  type="button"
+                  onClick={() => setVideo(null)}
+                  className="text-sm text-red-600 hover:text-red-700"
+                >
+                  Удалить
+                </button>
+              </div>
+            ) : (
+              <label className="cursor-pointer">
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file && file.size <= 20 * 1024 * 1024) {
+                      setVideo(file);
+                    } else {
+                      alert('Файл слишком большой (макс. 20 МБ) или неверный формат');
+                    }
+                  }}
+                  className="hidden"
+                />
+                <div className="space-y-1">
+                  <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                  <p className="text-sm text-gray-600">Нажми для загрузки видео</p>
+                  <p className="text-xs text-gray-400">MP4, MOV, AVI, WebM до 20 МБ</p>
+                </div>
+              </label>
+            )}
+          </div>
         </div>
 
         {/* Название */}
