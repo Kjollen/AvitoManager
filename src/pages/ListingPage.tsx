@@ -24,7 +24,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [downloadingVideo, setDownloadingVideo] = useState(false);
   const [showMeasure, setShowMeasure] = useState(false);
 
-  // Form state
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState<number>(0);
@@ -125,19 +124,23 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('notes', notes);
       formData.append('measurements', measurements);
       formData.append('status', newStatus || status);
-            // 1. Оставляем существующие фото, которые НЕ помечены на удаление
-      const photosToKeep = (listing?.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx));
+
+      // Оставляем существующие фото, которые НЕ помечены на удаление
+      const photosToKeep = (listing?.photos || []).filter(
+        (_, idx) => !deletePhotoIndices.includes(idx)
+      );
       photosToKeep.forEach((photo) => formData.append('photos', photo));
 
-      // 2. Добавляем новые фото
+      // Добавляем новые фото
       newPhotos.forEach((file) => formData.append('photos', file));
-        }
-      });
+
+      // Видео
       if (newVideo) {
         formData.append('video', newVideo);
       } else if (videoToDelete) {
         formData.append('video', '');
       }
+
       const updated = await pb.collection('listings').update<Listing>(id, formData);
       setListing(updated);
       setIsEditing(false);
@@ -198,7 +201,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
         Назад
       </button>
 
-      {/* Галерея фото */}
       {!isEditing && (
         <div className="mb-6">
           <PhotoGallery photos={listing.photos || []} listingId={listing.id} />
@@ -210,7 +212,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
         </div>
       )}
 
-      {/* Видео в режиме просмотра */}
       {!isEditing && listing.video && (
         <div className="mb-6">
           <h3 className="font-medium text-gray-700 mb-2">🎥 Видео</h3>
@@ -240,7 +241,6 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               listingId={listing.id}
             />
 
-            {/* Видео в режиме редактирования */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Видео</label>
               {listing.video && !newVideo && !videoToDelete && (
