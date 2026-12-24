@@ -7,6 +7,7 @@ import TagInput from '../components/TagInput';
 import StatusBadge from '../components/StatusBadge';
 import PhotoGallery from '../components/PhotoGallery';
 import MeasureOverlay from '../components/MeasureOverlay';
+import RichTextEditor from '../components/RichTextEditor';
 import { tagsToString, parseTags, formatPrice, formatDate } from '../lib/utils';
 
 interface ListingPageProps {
@@ -82,9 +83,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       const result = await pb.collection('listings').getList(1, 200, { sort: '-updated' });
       const tagsSet = new Set<string>();
       result.items.forEach((item: any) => {
-        if (item.tags) {
-          parseTags(item.tags).forEach((t) => tagsSet.add(t));
-        }
+        if (item.tags) parseTags(item.tags).forEach((t) => tagsSet.add(t));
       });
       setAllTags(Array.from(tagsSet));
     } catch (err) {
@@ -152,17 +151,12 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       if (soldAt) formData.append('sold_at', soldAt);
       if (plannedDate) formData.append('planned_at', new Date(plannedDate).toISOString());
 
-      const photosToKeep = (listing?.photos || []).filter(
-        (_, idx) => !deletePhotoIndices.includes(idx)
-      );
+      const photosToKeep = (listing?.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx));
       photosToKeep.forEach((photo) => formData.append('photos', photo));
       newPhotos.forEach((file) => formData.append('photos', file));
 
-      if (newVideo) {
-        formData.append('video', newVideo);
-      } else if (videoToDelete) {
-        formData.append('video', '');
-      }
+      if (newVideo) formData.append('video', newVideo);
+      else if (videoToDelete) formData.append('video', '');
 
       const updated = await pb.collection('listings').update<Listing>(id, formData);
       setListing(updated);
@@ -361,7 +355,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Описание</label>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="input-field min-h-[120px]" />
+              <RichTextEditor value={description} onChange={setDescription} placeholder="Подробное описание товара..." minHeight={120} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -455,7 +449,10 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
             </div>
             <div className="mb-6">
               <h3 className="font-medium text-gray-700 mb-2">Описание</h3>
-              <p className="text-gray-900 whitespace-pre-wrap">{listing.description || 'Нет описания'}</p>
+              <div
+                className="text-gray-900 leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: listing.description || 'Нет описания' }}
+              />
             </div>
             {tags.length > 0 && (
               <div className="mb-6">
