@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pb } from '../lib/pocketbase';
 import { Listing } from '../types/listing';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 interface StatsPageProps {
   isAuthenticated: boolean;
@@ -18,16 +18,13 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
   });
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      navigate('/');
-      return;
-    }
+    if (!isAuthenticated) { navigate('/'); return; }
     fetchListings();
   }, [isAuthenticated]);
 
   const fetchListings = async () => {
     try {
-      const result = await pb.collection('listings').getList<Listing>(1, 200, { sort: '-updated' });
+      const result = await pb.collection('listings').getList<Listing>(1, 500, { sort: '-updated' });
       setListings(result.items);
     } catch (err) {
       console.error('Error fetching listings:', err);
@@ -44,22 +41,17 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
   const prevMonth = () => {
     setCurrentMonth((prev) => {
       const newMonth = prev.month - 1;
-      const newYear = newMonth < 0 ? prev.year - 1 : prev.year;
-      const adjustedMonth = newMonth < 0 ? 11 : newMonth;
-      return { year: newYear, month: adjustedMonth };
+      return { year: newMonth < 0 ? prev.year - 1 : prev.year, month: newMonth < 0 ? 11 : newMonth };
     });
   };
 
   const nextMonth = () => {
     setCurrentMonth((prev) => {
       const newMonth = prev.month + 1;
-      const newYear = newMonth > 11 ? prev.year + 1 : prev.year;
-      const adjustedMonth = newMonth > 11 ? 0 : newMonth;
-      return { year: newYear, month: adjustedMonth };
+      return { year: newMonth > 11 ? prev.year + 1 : prev.year, month: newMonth > 11 ? 0 : newMonth };
     });
   };
 
-  // Фильтруем объявления за выбранный месяц
   const monthListings = listings.filter((l) => {
     const created = new Date(l.created);
     return created.getFullYear() === currentMonth.year && created.getMonth() === currentMonth.month;
@@ -69,16 +61,35 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
   const sold = monthListings.filter((l) => l.status === 'sold');
   const totalRevenue = sold.reduce((sum, l) => sum + (l.sold_price || 0), 0);
 
-  // График выкладки по дням
+  // График: по дням месяца — сколько выложено (actual) и сколько запланировано (planned)
   const daysInMonth = new Date(currentMonth.year, currentMonth.month + 1, 0).getDate();
   const chartData = Array.from({ length: daysInMonth }, (_, i) => {
     const day = i + 1;
-    const count = monthListings.filter((l) => {
-      const created = new Date(l.created);
-      return created.getDate() === day;
+    const actual = monthListings.filter((l) => {
+      if (l.status !== 'published' && l.status !== 'sold') return false;
+      const d = l.published_at ? new Date(l.published_at) : new Date(l.created);
+      return d.getFullYear() === currentMonth.year && d.getMonth() === currentMonth.month && d.getDate() === day;
     }).length;
-    return { day: `День ${day}`, count };
+    const planned = monthListings.filter((l) => {
+      if (!l.planned_at) return false;
+      const d = new Date(l.planned_at);
+      return d.getFullYear() === currentMonth.year && d.getMonth() === currentMonth.month && d.getDate() === day;
+    }).length;
+    return { day: `${day}`, actual, planned };
   });
+
+  // План на ближайшие 14 дней
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const in14Days = new Date(today);
+  in14Days.setDate(in14Days.getDate() + 14);
+  const upcoming = listings
+    .filter((l) => {
+      if (!l.planned_at || l.status !== 'ready') return false;
+      const d = new Date(l.planned_at);
+      return d >= today && d <= in14Days;
+    })
+    .sort((a, b) => new Date(a.planned_at!).getTime() - new Date(b.planned_at!).getTime());
 
   if (loading) {
     return (
@@ -90,7 +101,7 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">📊 Статистика</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-6">📊 Статистика и план</h1>
 
       {/* Переключатель месяцев */}
       <div className="flex items-center justify-center gap-4 mb-8">
@@ -101,7 +112,7 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
         <button onClick={nextMonth} className="btn-secondary text-sm">Следующий →</button>
       </div>
 
-      {/* Карточки со статистикой */}
+      {/* Карточки */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
           <p className="text-sm text-blue-700 mb-1">📤 Опубликовано</p>
@@ -117,47 +128,58 @@ export default function StatsPage({ isAuthenticated }: StatsPageProps) {
         </div>
       </div>
 
-      {/* График выкладки */}
-      <div className="card p-6">
+      {/* График */}
+      <div className="card p-6 mb-6">
         <h3 className="text-lg font-semibold text-gray-800 mb-4">📅 Выкладка по дням</h3>
+        <div className="flex items-center gap-4 mb-3 text-xs text-gray-600">
+          <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 bg-blue-500 rounded"></span> Выложено</span>
+          <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 bg-green-500 rounded"></span> Запланировано</span>
+        </div>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={2} />
+            <XAxis dataKey="day" tick={{ fontSize: 10 }} interval={Math.floor(daysInMonth / 15)} />
             <YAxis allowDecimals={false} />
             <Tooltip />
-            <Bar dataKey="count" fill="#3b82f6" name="Объявлений" />
+            <Legend />
+            <Bar dataKey="actual" fill="#3b82f6" name="Выложено" />
+            <Bar dataKey="planned" fill="#10b981" name="Запланировано" />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Список объявлений за месяц */}
-      <div className="card p-6 mt-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">📋 Объявления за месяц</h3>
-        {monthListings.length === 0 ? (
-          <p className="text-gray-500 text-center py-8">Нет объявлений за этот месяц</p>
+      {/* План на 14 дней */}
+      <div className="card p-6">
+        <h3 className="text-lg font-semibold text-gray-800 mb-4">🗓️ План на ближайшие 14 дней</h3>
+        {upcoming.length === 0 ? (
+          <p className="text-gray-500 text-center py-8">Нет запланированных публикаций. Нажми «Готово к публикации» и выбери дату.</p>
         ) : (
           <div className="space-y-2">
-            {monthListings.map((l) => (
-              <div
-                key={l.id}
-                onClick={() => navigate(`/listing/${l.id}`)}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors"
-              >
-                <div>
-                  <p className="font-medium text-gray-900">{l.title}</p>
-                  <p className="text-xs text-gray-500">{new Date(l.created).toLocaleDateString('ru-RU')}</p>
+            {upcoming.map((l) => {
+              const d = new Date(l.planned_at!);
+              const daysUntil = Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+              return (
+                <div
+                  key={l.id}
+                  onClick={() => navigate(`/listing/${l.id}`)}
+                  className="flex items-center justify-between p-3 bg-green-50 rounded-lg hover:bg-green-100 cursor-pointer transition-colors"
+                >
+                  <div>
+                    <p className="font-medium text-gray-900">{l.title}</p>
+                    <p className="text-xs text-gray-500">{d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })}</p>
+                  </div>
+                  <div className="text-right">
+                    <span className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${
+                      daysUntil === 0 ? 'bg-red-100 text-red-700' :
+                      daysUntil <= 3 ? 'bg-orange-100 text-orange-700' :
+                      'bg-green-100 text-green-700'
+                    }`}>
+                      {daysUntil === 0 ? '📌 Сегодня' : daysUntil === 1 ? '⏰ Завтра' : `через ${daysUntil} дн.`}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-sm font-medium text-gray-700">
-                    {l.status === 'sold' ? '💰 Продано' : l.status === 'published' ? '📤 Опубликовано' : '⏳ Черновик'}
-                  </p>
-                  {l.status === 'sold' && l.sold_price && (
-                    <p className="text-xs text-green-600">{l.sold_price.toLocaleString('ru-RU')} ₽</p>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
