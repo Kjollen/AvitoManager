@@ -11,6 +11,8 @@ export interface Listing {
   photos?: string[];
   video?: string;
   measurements?: string;
+  published_at?: string;
+  measurements?: string;
   notes?: string;
   status: ListingStatus;
   created: string;
