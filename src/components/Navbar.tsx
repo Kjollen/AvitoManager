@@ -23,33 +23,41 @@ export default function Navbar({ isAuthenticated, onLoginClick, onLogout }: Navb
             <span className="font-bold text-gray-900 hidden sm:inline">AvitoManager</span>
           </Link>
 
-          {/* Навигация */}
-          <div className="flex items-center gap-1">
-            <Link
-              to="/"
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                isActive('/') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Объявления
-            </Link>
-            <Link
-              to="/create"
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                isActive('/create') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Создать
-            </Link>
-            <Link
-              to="/export"
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                isActive('/export') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Экспорт
-            </Link>
-          </div>
+         {/* Навигация */}
+<div className="flex items-center gap-1">
+  <Link
+    to="/"
+    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isActive('/') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+    }`}
+  >
+    Объявления
+  </Link>
+  <Link
+    to="/create"
+    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isActive('/create') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+    }`}
+  >
+    Создать
+  </Link>
+  <Link
+    to="/export"
+    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isActive('/export') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+    }`}
+  >
+    Экспорт
+  </Link>
+  <Link
+    to="/stats"
+    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+      isActive('/stats') ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+    }`}
+  >
+    Статистика
+  </Link>
+</div>
 
           {/* Auth */}
           <div>
