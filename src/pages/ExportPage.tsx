@@ -32,7 +32,7 @@ export default function ExportPage({ isAuthenticated }: ExportPageProps) {
         sort: '-updated',
       });
       setAllListings(result.items);
-      setReadyListings(result.items.filter((item) => item.status === 'ready') as Listing[]);
+      setReadyListings(result.items.filter((item) => item.status === 'ready'));
     } catch (err) {
       console.error('Error fetching listings:', err);
     } finally {
