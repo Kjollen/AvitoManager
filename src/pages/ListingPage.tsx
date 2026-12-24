@@ -25,6 +25,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [allTags, setAllTags] = useState<string[]>([]);
   const [downloadingVideo, setDownloadingVideo] = useState(false);
   const [showMeasure, setShowMeasure] = useState(false);
+  const [showSoldModal, setShowSoldModal] = useState(false);
+  const [soldPriceInput, setSoldPriceInput] = useState('');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -34,7 +36,9 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [tags, setTags] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [measurements, setMeasurements] = useState('');
-  const [status, setStatus] = useState<'draft' | 'ready' | 'published'>('draft');
+  const [status, setStatus] = useState<'draft' | 'ready' | 'published' | 'sold'>('draft');
+  const [soldAt, setSoldAt] = useState('');
+  const [soldPrice, setSoldPrice] = useState<number>(0);
   const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [deletePhotoIndices, setDeletePhotoIndices] = useState<number[]>([]);
   const [newVideo, setNewVideo] = useState<File | null>(null);
@@ -98,6 +102,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     setNotes(data.notes || '');
     setMeasurements(data.measurements || '');
     setStatus(data.status || 'draft');
+    setSoldAt(data.sold_at || '');
+    setSoldPrice(data.sold_price || 0);
     setNewVideo(null);
     setVideoToDelete(false);
   };
@@ -127,7 +133,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     }
   };
 
-  const handleSave = async (newStatus?: 'draft' | 'ready') => {
+  const handleSave = async (newStatus?: 'draft' | 'ready' | 'published' | 'sold') => {
     if (!id) return;
     setSaving(true);
     try {
@@ -141,6 +147,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('notes', notes);
       formData.append('measurements', measurements);
       formData.append('status', newStatus || status);
+      formData.append('sold_price', String(soldPrice));
+      if (soldAt) formData.append('sold_at', soldAt);
 
       const photosToKeep = (listing?.photos || []).filter(
         (_, idx) => !deletePhotoIndices.includes(idx)
@@ -181,21 +189,44 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     }
   };
 
-  const handleStatusChange = async (newStatus: 'draft' | 'ready' | 'published') => {
+  const handleStatusChange = async (newStatus: 'draft' | 'ready' | 'published' | 'sold') => {
     if (!id) return;
     try {
       const updateData: any = { status: newStatus };
       if (newStatus === 'published') {
         updateData.published_at = new Date().toISOString();
+      } else if (newStatus === 'sold') {
+        updateData.sold_at = new Date().toISOString();
+        updateData.published_at = null;
       } else {
         updateData.published_at = null;
       }
       const updated = await pb.collection('listings').update<Listing>(id, updateData);
       setListing(updated);
       setStatus(newStatus);
+      if (newStatus === 'sold') {
+        setSoldAt(updated.sold_at || '');
+        setShowSoldModal(true);
+      }
     } catch (err: any) {
       console.error('Error updating status:', err);
       alert('Ошибка смены статуса: ' + (err.message || 'Неизвестная ошибка'));
+    }
+  };
+
+  const handleSoldPriceSave = async () => {
+    if (!id) return;
+    try {
+      const updated = await pb.collection('listings').update<Listing>(id, {
+        sold_price: Number(soldPriceInput) || 0,
+      });
+      setListing(updated);
+      setSoldPrice(Number(soldPriceInput) || 0);
+      setShowSoldModal(false);
+      setSoldPriceInput('');
+    } catch (err: any) {
+      console.error('Error saving sold price:', err);
+      alert('Ошибка сохранения суммы: ' + (err.message || 'Неизвестная ошибка'));
     }
   };
 
@@ -350,6 +381,27 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               <label className="block text-sm font-medium text-gray-700 mb-1">Заметки (внутренние)</label>
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="input-field min-h-[80px]" />
             </div>
+
+            {/* Поля продажи — показываются только если статус = sold */}
+            {status === 'sold' && (
+              <div className="border-t border-gray-200 pt-4 space-y-4">
+                <h3 className="font-medium text-gray-700">💰 Информация о продаже</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Дата продажи</label>
+                    <input type="date" value={soldAt ? soldAt.split('T')[0] : ''}
+                      onChange={(e) => setSoldAt(e.target.value ? new Date(e.target.value).toISOString() : '')}
+                      className="input-field" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Сумма на руки (₽)</label>
+                    <input type="number" value={soldPrice} onChange={(e) => setSoldPrice(Number(e.target.value))}
+                      className="input-field" min={0} placeholder="0" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-3">
               <button onClick={() => handleSave('draft')} disabled={saving} className="btn-secondary">
                 {saving ? 'Сохранение...' : 'Сохранить черновик'}
@@ -415,9 +467,21 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                 </div>
               </div>
             )}
+
+            {/* Блок продажи */}
+            {listing.status === 'sold' && (
+              <div className="mb-6 bg-green-50 border border-green-200 rounded-lg p-4">
+                <h3 className="font-medium text-green-800 mb-2">💰 Продано</h3>
+                {listing.sold_at && <p className="text-sm text-green-700">📅 Дата продажи: {formatDate(listing.sold_at)}</p>}
+                {listing.sold_price !== undefined && listing.sold_price !== null && (
+                  <p className="text-sm text-green-700">💵 Сумма на руки: {formatPrice(listing.sold_price)}</p>
+                )}
+              </div>
+            )}
+
             <div className="mb-6">
               <h3 className="font-medium text-gray-700 mb-2">Статус</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {STATUS_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
@@ -454,6 +518,29 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
           onClose={() => setShowMeasure(false)}
           onSaved={() => { setShowMeasure(false); fetchListing(); }}
         />
+      )}
+
+      {/* Модальное окно ввода суммы продажи */}
+      {showSoldModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setShowSoldModal(false)}>
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-4">💰 Объявление продано!</h3>
+            <p className="text-sm text-gray-600 mb-4">Введи сумму, которую ты получила на руки (за вычетом комиссии, доставки и т.д.)</p>
+            <input
+              type="number"
+              value={soldPriceInput}
+              onChange={(e) => setSoldPriceInput(e.target.value)}
+              className="input-field mb-4"
+              placeholder="Сумма в рублях"
+              min={0}
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <button onClick={handleSoldPriceSave} className="btn-primary flex-1">Сохранить</button>
+              <button onClick={() => setShowSoldModal(false)} className="btn-secondary flex-1">Пропустить</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
