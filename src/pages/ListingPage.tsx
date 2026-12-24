@@ -27,6 +27,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const [showMeasure, setShowMeasure] = useState(false);
   const [showSoldModal, setShowSoldModal] = useState(false);
   const [soldPriceInput, setSoldPriceInput] = useState('');
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [plannedDate, setPlannedDate] = useState('');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -106,6 +108,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     setSoldPrice(data.sold_price || 0);
     setNewVideo(null);
     setVideoToDelete(false);
+    setPlannedDate((data as any).planned_at ? new Date((data as any).planned_at).toISOString().split('T')[0] : '');
   };
 
   const getVideoUrl = (rec: Listing) =>
@@ -189,31 +192,56 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     }
   };
 
-  const handleStatusChange = async (newStatus: 'draft' | 'ready' | 'published' | 'sold') => {
-    if (!id) return;
-    try {
-      const updateData: any = { status: newStatus };
-      if (newStatus === 'published') {
-        updateData.published_at = new Date().toISOString();
-      } else if (newStatus === 'sold') {
-        updateData.sold_at = new Date().toISOString();
-        updateData.published_at = null;
-      } else {
-        updateData.published_at = null;
-      }
-      const updated = await pb.collection('listings').update<Listing>(id, updateData);
-      setListing(updated);
-      setStatus(newStatus);
-      if (newStatus === 'sold') {
-        setSoldAt(updated.sold_at || '');
-        setShowSoldModal(true);
-      }
-    } catch (err: any) {
-      console.error('Error updating status:', err);
-      alert('Ошибка смены статуса: ' + (err.message || 'Неизвестная ошибка'));
-    }
-  };
+  const [showPlanModal, setShowPlanModal] = useState(false);
+const [plannedDate, setPlannedDate] = useState('');
 
+const handleStatusChange = async (newStatus: 'draft' | 'ready' | 'published' | 'sold') => {
+  if (!id) return;
+  // При нажатии "Готово к публикации" — открываем модалку планирования
+  if (newStatus === 'ready') {
+    const today = new Date().toISOString().split('T')[0];
+    setPlannedDate(today);
+    setShowPlanModal(true);
+    return;
+  }
+  try {
+    const updateData: any = { status: newStatus };
+    if (newStatus === 'published') {
+      updateData.published_at = new Date().toISOString();
+    } else if (newStatus === 'sold') {
+      updateData.sold_at = new Date().toISOString();
+      updateData.published_at = null;
+    } else {
+      updateData.published_at = null;
+    }
+    const updated = await pb.collection('listings').update<Listing>(id, updateData);
+    setListing(updated);
+    setStatus(newStatus);
+    if (newStatus === 'sold') {
+      setSoldAt(updated.sold_at || '');
+      setShowSoldModal(true);
+    }
+  } catch (err: any) {
+    console.error('Error updating status:', err);
+    alert('Ошибка смены статуса: ' + (err.message || 'Неизвестная ошибка'));
+  }
+};
+
+const handlePlanSave = async () => {
+  if (!id || !plannedDate) return;
+  try {
+    const updated = await pb.collection('listings').update<Listing>(id, {
+      status: 'ready',
+      planned_at: new Date(plannedDate).toISOString(),
+    });
+    setListing(updated);
+    setStatus('ready');
+    setShowPlanModal(false);
+  } catch (err: any) {
+    console.error('Error saving plan:', err);
+    alert('Ошибка сохранения плана: ' + (err.message || 'Неизвестная ошибка'));
+  }
+};
   const handleSoldPriceSave = async () => {
     if (!id) return;
     try {
@@ -501,6 +529,11 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                   {' · '}После истечения статус автоматически сменится на «Готово к публикации»
                 </p>
               )}
+                            {listing.status === 'ready' && listing.planned_at && (
+                <p className="text-xs mt-2 text-green-600 font-medium">
+                  🗓️ Запланировано на: {new Date(listing.planned_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-100">
               <button onClick={() => setIsEditing(true)} className="btn-primary">✏️ Редактировать</button>
@@ -519,7 +552,27 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
           onSaved={() => { setShowMeasure(false); fetchListing(); }}
         />
       )}
-
+      {/* Модальное окно планирования */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setShowPlanModal(false)}>
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-2">🗓️ Запланировать публикацию</h3>
+            <p className="text-sm text-gray-600 mb-4">Выбери дату, когда планируешь выложить объявление на Авито. Это поможет следить за ритмом выкладки.</p>
+            <input
+              type="date"
+              value={plannedDate}
+              onChange={(e) => setPlannedDate(e.target.value)}
+              className="input-field mb-4"
+              min={new Date().toISOString().split('T')[0]}
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <button onClick={handlePlanSave} className="btn-primary flex-1" disabled={!plannedDate}>Запланировать</button>
+              <button onClick={() => setShowPlanModal(false)} className="btn-secondary flex-1">Отмена</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Модальное окно ввода суммы продажи */}
       {showSoldModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setShowSoldModal(false)}>
