@@ -1,4 +1,4 @@
-export type ListingStatus = 'draft' | 'ready' | 'published';
+export type ListingStatus = 'draft' | 'ready' | 'published' | 'sold';
 
 export interface Listing {
   id: string;
@@ -11,20 +11,20 @@ export interface Listing {
   photos?: string[];
   video?: string;
   measurements?: string;
-  published_at?: string;
   notes?: string;
   status: ListingStatus;
-  created: string;
-  updated: string;
   published_at?: string;
   sold_at?: string;
   sold_price?: number;
+  created: string;
+  updated: string;
 }
 
 export const STATUS_OPTIONS = [
   { value: 'draft', label: 'Черновик' },
   { value: 'ready', label: 'Готово к публикации' },
   { value: 'published', label: 'Опубликовано' },
+  { value: 'sold', label: 'Продано' },
 ] as const;
 
 export const CATEGORIES = [
