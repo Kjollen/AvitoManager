@@ -45,10 +45,9 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     fetchAllTags();
   }, [id]);
 
-  // Проверяем, не истёк ли 30-дневный срок публикации
   const checkExpiry = (rec: Listing): boolean => {
-    if (rec.status !== 'published') return false;
-    const pubDate = rec.published_at ? new Date(rec.published_at) : new Date(rec.updated);
+    if (rec.status !== 'published' || !rec.published_at) return false;
+    const pubDate = new Date(rec.published_at);
     const now = new Date();
     const diffDays = (now.getTime() - pubDate.getTime()) / (1000 * 60 * 60 * 24);
     return diffDays >= DAYS_UNTIL_EXPIRY;
@@ -58,11 +57,10 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     try {
       const result = await pb.collection('listings').getOne<Listing>(id!);
 
-      // Автоматически меняем статус, если прошло 30 дней
       if (checkExpiry(result)) {
         await pb.collection('listings').update(id!, { status: 'ready', published_at: null });
         result.status = 'ready';
-        result.published_at = null;
+        (result as any).published_at = null;
       }
 
       setListing(result);
@@ -201,9 +199,8 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     }
   };
 
-  // Сколько дней осталось до истечения срока
   const daysLeft = (() => {
-    if (listing.status !== 'published' || !listing.published_at) return null;
+    if (!listing || listing.status !== 'published' || !listing.published_at) return null;
     const pubDate = new Date(listing.published_at);
     const now = new Date();
     const diff = Math.ceil(DAYS_UNTIL_EXPIRY - (now.getTime() - pubDate.getTime()) / (1000 * 60 * 60 * 24));
