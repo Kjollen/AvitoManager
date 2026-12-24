@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 import ListingPage from './pages/ListingPage';
 import CreatePage from './pages/CreatePage';
 import ExportPage from './pages/ExportPage';
+import StatsPage from './pages/StatsPage';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(pb.authStore.isValid);
@@ -55,6 +56,8 @@ function App() {
           <Route
             path="/export"
             element={<ExportPage isAuthenticated={isAuthenticated} />}
+          />
+          <Route path="/stats" element={<StatsPage isAuthenticated={isAuthenticated} />}
           />
         </Routes>
 
