@@ -16,6 +16,9 @@ export interface Listing {
   status: ListingStatus;
   created: string;
   updated: string;
+  published_at?: string;
+  sold_at?: string;
+  sold_price?: number;
 }
 
 export const STATUS_OPTIONS = [
