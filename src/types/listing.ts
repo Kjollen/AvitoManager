@@ -14,6 +14,7 @@ export interface Listing {
   notes?: string;
   status: ListingStatus;
   published_at?: string;
+  planned_at?: string;
   sold_at?: string;
   sold_price?: number;
   created: string;
