@@ -17,6 +17,7 @@ export default function HomePage({ isAuthenticated, onLoginClick }: HomePageProp
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const navigate = useNavigate();
+  const DAYS_UNTIL_EXPIRY = 30;
 
   const fetchListings = async () => {
     if (!isAuthenticated) {
@@ -58,7 +59,26 @@ export default function HomePage({ isAuthenticated, onLoginClick }: HomePageProp
     fetchListings();
   }, [isAuthenticated, statusFilter, categoryFilter, search]);
 
-  // Статистика
+  // Статистика + автоматическая проверка истёкших публикаций
+  useEffect(() => {
+    const now = new Date();
+    const expired = listings.filter((l) => {
+      if (l.status !== 'published' || !l.published_at) return false;
+      const pubDate = new Date(l.published_at);
+      const diffDays = (now.getTime() - pubDate.getTime()) / (1000 * 60 * 60 * 24);
+      return diffDays >= DAYS_UNTIL_EXPIRY;
+    });
+    if (expired.length > 0) {
+      expired.forEach(async (l) => {
+        try {
+          await pb.collection('listings').update(l.id, { status: 'ready', published_at: null });
+        } catch (err) { console.error(err); }
+      });
+      // Перезагружаем список после обновления
+      setTimeout(() => fetchListings(), 500);
+    }
+  }, [listings]);
+
   const stats = {
     total: listings.length,
     draft: listings.filter((l) => l.status === 'draft').length,
