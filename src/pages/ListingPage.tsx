@@ -13,6 +13,8 @@ interface ListingPageProps {
   isAuthenticated: boolean;
 }
 
+const DAYS_UNTIL_EXPIRY = 30;
+
 export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -43,9 +45,26 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
     fetchAllTags();
   }, [id]);
 
+  // Проверяем, не истёк ли 30-дневный срок публикации
+  const checkExpiry = (rec: Listing): boolean => {
+    if (rec.status !== 'published') return false;
+    const pubDate = rec.published_at ? new Date(rec.published_at) : new Date(rec.updated);
+    const now = new Date();
+    const diffDays = (now.getTime() - pubDate.getTime()) / (1000 * 60 * 60 * 24);
+    return diffDays >= DAYS_UNTIL_EXPIRY;
+  };
+
   const fetchListing = async () => {
     try {
       const result = await pb.collection('listings').getOne<Listing>(id!);
+
+      // Автоматически меняем статус, если прошло 30 дней
+      if (checkExpiry(result)) {
+        await pb.collection('listings').update(id!, { status: 'ready', published_at: null });
+        result.status = 'ready';
+        result.published_at = null;
+      }
+
       setListing(result);
       populateForm(result);
     } catch (err) {
@@ -104,7 +123,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       URL.revokeObjectURL(blobUrl);
     } catch (err) {
       console.error('Video download failed:', err);
-      alert('Не удалось скачать видео. Открой его и сохрани через меню браузера.');
+      alert('Не удалось скачать видео.');
     } finally {
       setDownloadingVideo(false);
     }
@@ -125,16 +144,12 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       formData.append('measurements', measurements);
       formData.append('status', newStatus || status);
 
-      // Оставляем существующие фото, которые НЕ помечены на удаление
       const photosToKeep = (listing?.photos || []).filter(
         (_, idx) => !deletePhotoIndices.includes(idx)
       );
       photosToKeep.forEach((photo) => formData.append('photos', photo));
-
-      // Добавляем новые фото
       newPhotos.forEach((file) => formData.append('photos', file));
 
-      // Видео
       if (newVideo) {
         formData.append('video', newVideo);
       } else if (videoToDelete) {
@@ -171,13 +186,29 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
   const handleStatusChange = async (newStatus: 'draft' | 'ready' | 'published') => {
     if (!id) return;
     try {
-      const updated = await pb.collection('listings').update<Listing>(id, { status: newStatus });
+      const updateData: any = { status: newStatus };
+      if (newStatus === 'published') {
+        updateData.published_at = new Date().toISOString();
+      } else {
+        updateData.published_at = null;
+      }
+      const updated = await pb.collection('listings').update<Listing>(id, updateData);
       setListing(updated);
       setStatus(newStatus);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error updating status:', err);
+      alert('Ошибка смены статуса: ' + (err.message || 'Неизвестная ошибка'));
     }
   };
+
+  // Сколько дней осталось до истечения срока
+  const daysLeft = (() => {
+    if (listing.status !== 'published' || !listing.published_at) return null;
+    const pubDate = new Date(listing.published_at);
+    const now = new Date();
+    const diff = Math.ceil(DAYS_UNTIL_EXPIRY - (now.getTime() - pubDate.getTime()) / (1000 * 60 * 60 * 24));
+    return diff;
+  })();
 
   if (loading) {
     return (
@@ -234,44 +265,31 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
       <div className="card p-6">
         {isEditing ? (
           <div className="space-y-6">
-           <PhotoUploader
-  value={newPhotos}
-  onChange={setNewPhotos}
-  existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
-  listingId={listing.id}
-  onRemoveExisting={(idx) => {
-    // idx — это индекс в отфильтрованном массиве existingPhotos
-    // Нужно найти оригинальный индекс в listing.photos
-    const filteredPhotos = (listing.photos || []).filter((_, i) => !deletePhotoIndices.includes(i));
-    const originalIndex = listing.photos?.indexOf(filteredPhotos[idx]);
-    if (originalIndex !== undefined && originalIndex !== -1) {
-      setDeletePhotoIndices([...deletePhotoIndices, originalIndex]);
-    }
-  }}
-/>
+            <PhotoUploader
+              value={newPhotos}
+              onChange={setNewPhotos}
+              existingPhotos={(listing.photos || []).filter((_, idx) => !deletePhotoIndices.includes(idx))}
+              listingId={listing.id}
+              onRemoveExisting={(idx) => {
+                const filteredPhotos = (listing.photos || []).filter((_, i) => !deletePhotoIndices.includes(i));
+                const originalIndex = listing.photos?.indexOf(filteredPhotos[idx]);
+                if (originalIndex !== undefined && originalIndex !== -1) {
+                  setDeletePhotoIndices([...deletePhotoIndices, originalIndex]);
+                }
+              }}
+            />
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Видео</label>
               {listing.video && !newVideo && !videoToDelete && (
                 <div className="mb-2">
-                  <video
-                    src={getVideoUrl(listing)}
-                    controls
-                    playsInline
-                    className="w-full rounded-lg bg-black max-h-[300px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setVideoToDelete(true)}
-                    className="text-sm text-red-600 hover:text-red-700 mt-1"
-                  >
+                  <video src={getVideoUrl(listing)} controls playsInline className="w-full rounded-lg bg-black max-h-[300px]" />
+                  <button type="button" onClick={() => setVideoToDelete(true)} className="text-sm text-red-600 hover:text-red-700 mt-1">
                     🗑️ Удалить текущее видео
                   </button>
                 </div>
               )}
-              {videoToDelete && !newVideo && (
-                <p className="text-sm text-gray-500 mb-2">Текущее видео будет удалено при сохранении.</p>
-              )}
+              {videoToDelete && !newVideo && <p className="text-sm text-gray-500 mb-2">Текущее видео будет удалено при сохранении.</p>}
               {!newVideo ? (
                 <label className="cursor-pointer block border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
                   <input
@@ -279,29 +297,17 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                     accept="video/*"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file && file.size <= 50 * 1024 * 1024) {
-                        setNewVideo(file);
-                        setVideoToDelete(false);
-                      } else if (file) {
-                        alert('Файл слишком большой (макс. 50 МБ)');
-                      }
+                      if (file && file.size <= 50 * 1024 * 1024) { setNewVideo(file); setVideoToDelete(false); }
+                      else if (file) alert('Файл слишком большой (макс. 50 МБ)');
                     }}
                     className="hidden"
                   />
-                  <p className="text-sm text-gray-600">
-                    {listing.video ? '🔄 Заменить видео' : '📹 Загрузить видео (до 50 МБ)'}
-                  </p>
+                  <p className="text-sm text-gray-600">{listing.video ? '🔄 Заменить видео' : '📹 Загрузить видео (до 50 МБ)'}</p>
                 </label>
               ) : (
                 <div className="space-y-2">
                   <p className="text-sm text-gray-600">📹 {newVideo.name}</p>
-                  <button
-                    type="button"
-                    onClick={() => setNewVideo(null)}
-                    className="text-sm text-red-600 hover:text-red-700"
-                  >
-                    Отменить выбор
-                  </button>
+                  <button type="button" onClick={() => setNewVideo(null)} className="text-sm text-red-600 hover:text-red-700">Отменить выбор</button>
                 </div>
               )}
             </div>
@@ -354,9 +360,7 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
               <button onClick={() => handleSave('ready')} disabled={saving} className="btn-primary">
                 {saving ? 'Сохранение...' : 'Готово к публикации'}
               </button>
-              <button onClick={() => { setIsEditing(false); populateForm(listing); }} className="btn-secondary ml-auto">
-                Отмена
-              </button>
+              <button onClick={() => { setIsEditing(false); populateForm(listing); }} className="btn-secondary ml-auto">Отмена</button>
             </div>
           </div>
         ) : (
@@ -429,6 +433,13 @@ export default function ListingPage({ isAuthenticated }: ListingPageProps) {
                   </button>
                 ))}
               </div>
+              {listing.status === 'published' && listing.published_at && (
+                <p className={`text-xs mt-2 ${daysLeft !== null && daysLeft <= 7 ? 'text-orange-600 font-medium' : 'text-gray-500'}`}>
+                  📅 Опубликовано: {formatDate(listing.published_at)}
+                  {' · '}Осталось дней: {daysLeft !== null ? daysLeft : DAYS_UNTIL_EXPIRY}
+                  {' · '}После истечения статус автоматически сменится на «Готово к публикации»
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-100">
               <button onClick={() => setIsEditing(true)} className="btn-primary">✏️ Редактировать</button>
